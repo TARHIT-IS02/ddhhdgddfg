@@ -69,28 +69,39 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableHighRefreshRate()
-        val updateSystemBars: (Boolean) -> Unit = { isLight ->
-            val statusBarStyle = if (isLight) {
-                SystemBarStyle.light(0xFFF2F3F7.toInt(), 0xFFF2F3F7.toInt())
+        val updateSystemBars: (Boolean, Boolean) -> Unit = { isLight, useBgForNavBar ->
+            // Status bar always matches the app canvas (TzColors.Bg).
+            val statusBarColor = if (isLight) 0xFFEDEAE3.toInt() else 0xFF0D0E11.toInt()
+            // Navigation bar matches TzColors.Bg on full-screen views (Editor / Preview / History Grid / Settings)
+            // and matches FooterNavigationBar (TzColors.BgElevated) on list screens & HistoryPreviewScreen.
+            val navBarColor = if (useBgForNavBar) {
+                if (isLight) 0xFFEDEAE3.toInt() else 0xFF0D0E11.toInt()
             } else {
-                SystemBarStyle.dark(0xFF0D0E11.toInt())
+                if (isLight) 0xFFF4F1EB.toInt() else 0xFF17181D.toInt()
             }
-            // Match system navigation bar background directly to FooterNavigationBar (TzColors.BgElevated)
-            val navBarStyle = if (isLight) {
-                SystemBarStyle.light(0xFFFAFBFD.toInt(), 0xFFFAFBFD.toInt())
+            val statusBarStyle = if (isLight) {
+                SystemBarStyle.light(statusBarColor, statusBarColor)
             } else {
-                SystemBarStyle.dark(0xFF17181D.toInt())
+                SystemBarStyle.dark(statusBarColor)
+            }
+            val navBarStyle = if (isLight) {
+                SystemBarStyle.light(navBarColor, navBarColor)
+            } else {
+                SystemBarStyle.dark(navBarColor)
             }
             enableEdgeToEdge(
                 statusBarStyle = statusBarStyle,
                 navigationBarStyle = navBarStyle
             )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.isNavigationBarContrastEnforced = false
+            }
         }
-        updateSystemBars(false)
+        updateSystemBars(false, false)
         setContent {
             TzNotesAppRoot(
                 onExitApp = { finish() },
-                onThemeChanged = updateSystemBars
+                onSystemBarsChanged = updateSystemBars
             )
         }
     }
@@ -123,7 +134,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun TzNotesAppRoot(
     onExitApp: () -> Unit,
-    onThemeChanged: (Boolean) -> Unit = {},
+    onSystemBarsChanged: (Boolean, Boolean) -> Unit = { _, _ -> },
     viewModel: TzNotesViewModel = viewModel()
 ) {
     val notes by viewModel.notes.collectAsStateWithLifecycle()
@@ -184,8 +195,16 @@ fun TzNotesAppRoot(
     }
 
     val isLightTheme = resolveIsLightTheme(settings.themeMode)
-    LaunchedEffect(isLightTheme) {
-        onThemeChanged(isLightTheme)
+    val useBgForNavBar = when {
+        !authState.isSignedIn -> true
+        settingsOpen -> true
+        selectedHistoryPreview != null -> false
+        historyNoteId != null -> true
+        editorState.isOpen -> true
+        else -> false
+    }
+    LaunchedEffect(isLightTheme, useBgForNavBar) {
+        onSystemBarsChanged(isLightTheme, useBgForNavBar)
     }
 
     LaunchedEffect(settings.screenPrivacy) {
