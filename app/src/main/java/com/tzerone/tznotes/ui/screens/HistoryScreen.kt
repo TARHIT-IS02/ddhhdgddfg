@@ -18,8 +18,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -56,8 +58,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val HistoryBoxShape = RoundedCornerShape(18.dp)
-private val HistoryActionShape = RoundedCornerShape(8.dp)
+private val HistoryCardShape = RoundedCornerShape(18.dp)
+private val HistoryCardActionShape = RoundedCornerShape(8.dp)
 private val HistoryBottomButtonShape = RoundedCornerShape(12.dp)
 
 @Composable
@@ -85,6 +87,12 @@ fun HistoryScreen(
     }
 
     val formatter = remember { SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()) }
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val columnCount = when {
+        screenWidthDp >= 600 -> 3
+        screenWidthDp < 340 -> 1
+        else -> 2
+    }
 
     Column(
         modifier = Modifier
@@ -98,7 +106,7 @@ fun HistoryScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Dedicated Page Top Bar (matches Home / Editor layout)
+        // Dedicated Page Top Bar (matches Trash / Home layout)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -130,8 +138,6 @@ fun HistoryScreen(
             }
         }
 
-        HorizontalDivider(thickness = 1.dp, color = TzColors.RowDivider)
-
         if (entries.isEmpty()) {
             Box(
                 modifier = Modifier
@@ -142,9 +148,9 @@ fun HistoryScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(HistoryBoxShape)
+                        .clip(HistoryCardShape)
                         .background(TzColors.Card)
-                        .border(1.dp, TzColors.CardBorder, HistoryBoxShape)
+                        .border(1.dp, TzColors.CardBorder, HistoryCardShape)
                         .padding(horizontal = 20.dp, vertical = 36.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -169,16 +175,20 @@ fun HistoryScreen(
                 }
             }
         } else {
-            LazyColumn(
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            // Exact 2-column staggered masonry grid matching Home & Trash screens
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(columnCount),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalItemSpacing = 10.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             ) {
                 itemsIndexed(
                     items = entries,
-                    key = { index, item -> "${item.sessionId}_${item.ts}_$index" }
+                    key = { index, item -> "${item.sessionId}_${item.ts}_$index" },
+                    contentType = { _, _ -> "history_card" }
                 ) { index, entry ->
                     HistorySectionCard(
                         entry = entry,
@@ -194,8 +204,8 @@ fun HistoryScreen(
 }
 
 /**
- * Boxy section-based card matching the Home screen NoteCard design.
- * Clicking the card opens the dedicated full-page preview; the action bar lets users restore directly.
+ * Compact 2-column masonry card matching Trash/Home NoteCard design.
+ * Clicking the card opens the full-page HistoryPreviewScreen; bottom buttons mirror Trash's Restore | Delete row.
  */
 @Composable
 private fun HistorySectionCard(
@@ -209,14 +219,11 @@ private fun HistorySectionCard(
     val pressed by interactionSource.collectIsPressedAsState()
 
     val previewBody = remember(entry) {
-        entry.previewText().ifBlank { "Empty content" }
+        val raw = entry.previewText()
+        if (raw.length > 420) raw.take(420) else raw
     }
     val wordTotal = remember(entry) { entry.wordCount() }
-    val milestoneLabel = remember(entry.milestone, wordTotal) {
-        val base = entry.milestone.ifBlank { "Saved version" }
-        val words = if (wordTotal == 1) "1 word" else "$wordTotal words"
-        "$base · $words"
-    }
+    val wordLabel = if (wordTotal == 1) "1w" else "${wordTotal}w"
     val hasTitle = entry.title.isNotBlank()
     val bgColor = if (pressed) TzColors.CardHover else TzColors.Card
     val borderColor = if (pressed) TzColors.ModalBorder else TzColors.CardBorder
@@ -224,134 +231,136 @@ private fun HistorySectionCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(HistoryBoxShape)
+            .clip(HistoryCardShape)
             .background(bgColor)
-            .border(1.dp, borderColor, HistoryBoxShape)
+            .border(1.dp, borderColor, HistoryCardShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onPreview
             )
-            .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 12.dp)
+            .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp)
     ) {
-        // Metadata header row
+        // Title + compact version chip (mirrors NoteCard title + label badge row)
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 5.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Text(
+                text = if (hasTitle) entry.title.trim() else "Untitled",
+                style = TzTypography.CardTitle,
+                color = if (hasTitle) TzColors.Text else TzColors.TextFaint,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .padding(top = 1.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(TzColors.AccentWash)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(TzColors.AccentWash)
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = "v$versionNumber",
-                        color = TzColors.AccentStrong,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
                 Text(
-                    text = timestampText,
-                    color = TzColors.Text,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = "v$versionNumber",
+                    color = TzColors.AccentStrong,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
             }
-
-            Text(
-                text = milestoneLabel,
-                color = TzColors.TextFaint,
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 8.dp)
-            )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Note Title (matches NoteCard)
-        if (hasTitle) {
-            Text(
-                text = entry.title.trim(),
-                style = TzTypography.CardTitle,
-                color = TzColors.Text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(bottom = 5.dp)
-            )
-        }
-
-        // Note Body preview (matches NoteCard boxy layout)
+        // Compact timestamp + word count line
         Text(
-            text = previewBody,
-            style = TzTypography.CardBody,
-            color = if (entry.previewText().isBlank()) TzColors.TextFaint else TzColors.TextMuted,
-            maxLines = 4,
-            overflow = TextOverflow.Ellipsis
+            text = "$timestampText · $wordLabel",
+            color = TzColors.TextFaint,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(bottom = 6.dp)
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        // Body preview (matches NoteCard masonry height rhythm)
+        if (previewBody.isNotEmpty()) {
+            Text(
+                text = previewBody,
+                style = TzTypography.CardBody,
+                color = TzColors.TextMuted,
+                maxLines = 7,
+                overflow = TextOverflow.Ellipsis
+            )
+        } else {
+            Text(
+                text = "Empty content",
+                style = TzTypography.CardBody,
+                color = TzColors.TextFaint,
+                maxLines = 2
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
         HorizontalDivider(thickness = 1.dp, color = TzColors.CardBorder)
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Action row (Preview hint + direct Restore matching NoteCard FolderActionButton)
+        // Compact side-by-side actions mirroring Trash's FolderActionButton row (Restore | Preview)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(HistoryActionShape)
-                    .background(TzColors.SubtleSurface)
-                    .border(1.dp, TzColors.SubtleBorder, HistoryActionShape)
-                    .clickable(onClick = onPreview)
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TzIcons.DocumentFile(modifier = Modifier.size(14.dp), tint = TzColors.TextMuted)
-                Text(
-                    text = "Preview",
-                    color = TzColors.Text,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(HistoryActionShape)
-                    .background(TzColors.SuccessWash)
-                    .clickable(onClick = onRestore)
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TzIcons.RestoreArrow(modifier = Modifier.size(14.dp), tint = TzColors.Success)
-                Text(
-                    text = "Restore",
-                    color = TzColors.Success,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
-            }
+            HistoryCardActionButton(
+                label = "Restore",
+                isRestore = true,
+                onClick = onRestore,
+                modifier = Modifier.weight(1f)
+            )
+            HistoryCardActionButton(
+                label = "Preview",
+                isRestore = false,
+                onClick = onPreview,
+                modifier = Modifier.weight(1f)
+            )
         }
+    }
+}
+
+@Composable
+private fun HistoryCardActionButton(
+    label: String,
+    isRestore: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bg = if (isRestore) TzColors.SuccessWash else TzColors.AccentWash
+    val tint = if (isRestore) TzColors.Success else TzColors.AccentStrong
+
+    Row(
+        modifier = modifier
+            .clip(HistoryCardActionShape)
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (isRestore) {
+            TzIcons.RestoreArrow(modifier = Modifier.size(13.dp), tint = tint)
+        } else {
+            TzIcons.DocumentFile(modifier = Modifier.size(13.dp), tint = tint)
+        }
+        Text(
+            text = label,
+            color = tint,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.05.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -360,7 +369,7 @@ private fun HistorySectionCard(
  * Includes:
  * - Dedicated "View Changes" toggle button comparing this snapshot against the current note:
  *   - Changed/modified words highlighted using the app's active color theme
- *   - Newly added words/characters rendered faded/muted alongside normal text
+ *   - Newly added words/characters highlighted with the app's active color theme
  * - Dedicated bottom "Restore" button
  */
 @Composable
@@ -482,9 +491,9 @@ fun HistoryPreviewScreen(
                 )
                 DiffLegendChip(
                     label = "Added ($totalAdded)",
-                    bg = TzColors.SubtleSurface,
-                    fg = TzColors.Text.copy(alpha = 0.48f),
-                    isBold = false
+                    bg = TzColors.AccentWash,
+                    fg = TzColors.AccentStrong,
+                    isBold = true
                 )
                 if (totalRemoved > 0) {
                     DiffLegendChip(
@@ -512,9 +521,9 @@ fun HistoryPreviewScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(HistoryBoxShape)
+                        .clip(HistoryCardShape)
                         .background(TzColors.Card)
-                        .border(1.dp, TzColors.CardBorder, HistoryBoxShape)
+                        .border(1.dp, TzColors.CardBorder, HistoryCardShape)
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Text(
@@ -526,17 +535,15 @@ fun HistoryPreviewScreen(
                 }
             }
 
-            // Boxy Note Container matching app design language
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(HistoryBoxShape)
+                    .clip(HistoryCardShape)
                     .background(TzColors.Card)
-                    .border(1.dp, TzColors.CardBorder, HistoryBoxShape)
+                    .border(1.dp, TzColors.CardBorder, HistoryCardShape)
                     .padding(horizontal = 16.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Title section
                 if (showChanges) {
                     if (snapshot.title.isNotBlank() || currentSnapshot.title.isNotBlank()) {
                         Text(
@@ -566,7 +573,6 @@ fun HistoryPreviewScreen(
 
                 HorizontalDivider(thickness = 1.dp, color = TzColors.CardBorder)
 
-                // Body section
                 if (showChanges) {
                     if (oldFullBody.isBlank() && newFullBody.isBlank()) {
                         Text(
@@ -607,7 +613,6 @@ fun HistoryPreviewScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // View Changes toggle button
             val changesBg = if (showChanges) TzColors.AccentWash else TzColors.Card
             val changesBorder = if (showChanges) TzColors.AccentStrong else TzColors.CardBorder
             val changesTint = if (showChanges) TzColors.AccentStrong else TzColors.Text
@@ -633,7 +638,6 @@ fun HistoryPreviewScreen(
                 )
             }
 
-            // Dedicated Restore button
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -728,7 +732,9 @@ private fun buildDiffAnnotatedString(
                 fontWeight = FontWeight.SemiBold
             )
             DiffKind.ADDED -> SpanStyle(
-                color = baseTextColor.copy(alpha = 0.45f)
+                color = accentStrong,
+                background = accentWash,
+                fontWeight = FontWeight.SemiBold
             )
             DiffKind.REMOVED -> SpanStyle(
                 color = dangerColor.copy(alpha = 0.85f),

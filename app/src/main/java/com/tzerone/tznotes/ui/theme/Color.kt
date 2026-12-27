@@ -49,43 +49,44 @@ fun buildTzColorPalette(isLight: Boolean, accentHex: String): TzColorPalette {
     val baseAccent = Color(ColorUtils.parseColorInt(cleanHex, 0xFF4A63E7.toInt()))
     val accentStrong = when {
         cleanHex.equals(AppSettings.DEFAULT_ACCENT_HEX, ignoreCase = true) && !isLight -> Color(0xFF5F76FF)
-        isLight -> lerp(baseAccent, Color.Black, 0.10f)
+        isLight -> lerp(baseAccent, Color(0xFF2B2A27), 0.14f)
         else -> lerp(baseAccent, Color.White, 0.16f)
     }
     val onAccent = if (baseAccent.luminance() > 0.62f) Color(0xFF161820) else Color.White
 
     return if (isLight) {
+        // Calm, low-glare natural paper palette crafted for extended reading & writing comfort.
         TzColorPalette(
             isLight = true,
-            bg = Color(0xFFF2F3F7),
-            bgOuter = Color(0xFFE7E9F0),
-            bgElevated = Color(0xFFFAFBFD),
-            modalBg = Color(0xFFF6F7FB),
-            modalBorder = Color(0xFFD4D8E4),
-            inputBg = Color(0xFFECEEF4),
-            card = Color(0xFFFCFDFE),
-            cardBorder = Color(0xFFDCE0EC),
-            cardHover = Color(0xFFEEF0F6),
-            rowDivider = Color(0xFFE3E6F0),
-            toastBg = Color(0xFFF8F9FC),
-            text = Color(0xFF1A1C24),
-            textMuted = Color(0xFF595E70),
-            textFaint = Color(0xFF888D9F),
+            bg = Color(0xFFEDEAE3),
+            bgOuter = Color(0xFFE4E0D8),
+            bgElevated = Color(0xFFF4F1EB),
+            modalBg = Color(0xFFF2EFE9),
+            modalBorder = Color(0xFFD3CEC3),
+            inputBg = Color(0xFFE6E2D9),
+            card = Color(0xFFF6F4EF),
+            cardBorder = Color(0xFFDBD6CB),
+            cardHover = Color(0xFFEAE6DD),
+            rowDivider = Color(0xFFDEDAD0),
+            toastBg = Color(0xFFF5F2EC),
+            text = Color(0xFF2B2A27),
+            textMuted = Color(0xFF5F5C55),
+            textFaint = Color(0xFF8C887E),
             accent = baseAccent,
             accentStrong = accentStrong,
-            accentWash = baseAccent.copy(alpha = 0.14f),
+            accentWash = baseAccent.copy(alpha = 0.12f),
             onAccent = onAccent,
-            pin = Color(0xFFD19318),
-            danger = Color(0xFFD9383E),
-            dangerWash = Color(0x1BD9383E),
-            success = Color(0xFF16995F),
-            successWash = Color(0x1B16995F),
-            navHighlight = Color(0x121A1C24),
-            navActiveTint = Color(0xFF1A1C24),
-            selectionHighlight = baseAccent.copy(alpha = 0.28f),
-            overlayScrim = Color.Black.copy(alpha = 0.42f),
-            subtleSurface = Color(0xFFEAECEF),
-            subtleBorder = Color(0xFFD5D9E4)
+            pin = Color(0xFFB8821A),
+            danger = Color(0xFFB94446),
+            dangerWash = Color(0x18B94446),
+            success = Color(0xFF2E7D5B),
+            successWash = Color(0x1A2E7D5B),
+            navHighlight = Color(0x142B2A27),
+            navActiveTint = Color(0xFF2B2A27),
+            selectionHighlight = baseAccent.copy(alpha = 0.24f),
+            overlayScrim = Color(0xFF1E1C18).copy(alpha = 0.36f),
+            subtleSurface = Color(0xFFE7E3DA),
+            subtleBorder = Color(0xFFD2CDC2)
         )
     } else {
         TzColorPalette(

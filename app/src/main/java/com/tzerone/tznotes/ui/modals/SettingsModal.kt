@@ -43,12 +43,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,6 +118,7 @@ fun SettingsModal(
     onUpdateSetting: ((AppSettings) -> AppSettings) -> Unit,
     onOpenCredits: () -> Unit,
     onRequestReset: () -> Unit,
+    onShowToast: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var showAccentPicker by remember(isOpen) { mutableStateOf(false) }
@@ -658,6 +661,7 @@ fun SettingsModal(
                     initialTabs = settings.footerTabs,
                     initialLandingTabId = settings.resolveLandingTabId(),
                     onSave = onSaveFooterCustomization,
+                    onShowToast = onShowToast,
                     onDismiss = onCloseFooterCustomizer
                 )
             }
@@ -684,6 +688,7 @@ private fun FooterCustomizerPanel(
     initialTabs: List<FooterTabItem>,
     initialLandingTabId: String,
     onSave: (List<FooterTabItem>, String) -> Unit,
+    onShowToast: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var draftTabs by remember(initialTabs) { mutableStateOf(initialTabs) }
@@ -762,7 +767,7 @@ private fun FooterCustomizerPanel(
                             editingTarget = FooterTabItem(
                                 id = "sec_" + UUID.randomUUID().toString().take(8),
                                 title = "",
-                                iconKey = FooterPresetIcon.PROMPTS.key,
+                                iconKey = "",
                                 customSvg = "",
                                 isEnabled = true,
                                 builtInType = null
@@ -1024,6 +1029,7 @@ private fun FooterCustomizerPanel(
                     }
                     editingTarget = null
                 },
+                onValidationError = onShowToast,
                 onDismiss = { editingTarget = null }
             )
         }
@@ -1058,6 +1064,7 @@ private fun SectionIconEditorDialog(
     initialTab: FooterTabItem,
     isNew: Boolean,
     onConfirm: (FooterTabItem) -> Unit,
+    onValidationError: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1068,6 +1075,14 @@ private fun SectionIconEditorDialog(
     var customSvgInput by remember(initialTab) { mutableStateOf(initialTab.customSvg) }
     var showSvgEditor by remember(initialTab) {
         mutableStateOf(initialTab.iconKey == FooterTabItem.CUSTOM_SVG_ICON_KEY)
+    }
+    val dialogScrollState = rememberScrollState()
+
+    LaunchedEffect(showSvgEditor) {
+        if (showSvgEditor) {
+            withFrameNanos { }
+            dialogScrollState.animateScrollTo(dialogScrollState.maxValue)
+        }
     }
 
     val svgPickerLauncher = rememberLauncherForActivityResult(
@@ -1150,7 +1165,7 @@ private fun SectionIconEditorDialog(
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(dialogScrollState),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Title input
@@ -1308,8 +1323,15 @@ private fun SectionIconEditorDialog(
                                     shape = RoundedCornerShape(11.dp)
                                 )
                                 .clickable {
-                                    showSvgEditor = true
                                     selectedIconKey = FooterTabItem.CUSTOM_SVG_ICON_KEY
+                                    if (!showSvgEditor) {
+                                        showSvgEditor = true
+                                    } else {
+                                        scope.launch {
+                                            withFrameNanos { }
+                                            dialogScrollState.animateScrollTo(dialogScrollState.maxValue)
+                                        }
+                                    }
                                 }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1434,9 +1456,6 @@ private fun SectionIconEditorDialog(
                 }
             }
 
-            val canSaveSection = titleInput.trim().isNotEmpty() &&
-                (!showSvgEditor || isSvgValid)
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1451,23 +1470,43 @@ private fun SectionIconEditorDialog(
                 TzTextButton(
                     text = if (isNew) "Add Section" else "Apply",
                     isPrimary = true,
-                    enabled = canSaveSection,
                     onClick = {
-                        val finalIconKey = if (showSvgEditor && isSvgValid) {
-                            FooterTabItem.CUSTOM_SVG_ICON_KEY
-                        } else if (selectedIconKey == FooterTabItem.CUSTOM_SVG_ICON_KEY && !isSvgValid) {
-                            FooterPresetIcon.NOTES.key
+                        val trimmedTitle = titleInput.trim()
+                        val hasIcon = if (showSvgEditor) {
+                            isSvgValid
                         } else {
-                            selectedIconKey
+                            selectedIconKey.isNotBlank() &&
+                                selectedIconKey != FooterTabItem.CUSTOM_SVG_ICON_KEY
                         }
-                        onConfirm(
-                            initialTab.copy(
-                                title = titleInput.trim(),
-                                iconKey = finalIconKey,
-                                customSvg = if (finalIconKey == FooterTabItem.CUSTOM_SVG_ICON_KEY) customSvgInput.trim() else "",
-                                editorMode = if (initialTab.isCustomSection) selectedMode else initialTab.editorMode
-                            )
-                        )
+                        when {
+                            trimmedTitle.isEmpty() && !hasIcon -> {
+                                onValidationError("Enter a section title and select an icon")
+                            }
+                            trimmedTitle.isEmpty() -> {
+                                onValidationError("Please enter a section title")
+                            }
+                            showSvgEditor && !isSvgValid -> {
+                                onValidationError("Paste a valid custom SVG icon or choose a .svg file")
+                            }
+                            !hasIcon -> {
+                                onValidationError("Please select an icon for this section")
+                            }
+                            else -> {
+                                val finalIconKey = if (showSvgEditor) {
+                                    FooterTabItem.CUSTOM_SVG_ICON_KEY
+                                } else {
+                                    selectedIconKey
+                                }
+                                onConfirm(
+                                    initialTab.copy(
+                                        title = trimmedTitle,
+                                        iconKey = finalIconKey,
+                                        customSvg = if (finalIconKey == FooterTabItem.CUSTOM_SVG_ICON_KEY) customSvgInput.trim() else "",
+                                        editorMode = if (initialTab.isCustomSection) selectedMode else initialTab.editorMode
+                                    )
+                                )
+                            }
+                        }
                     },
                     modifier = Modifier
                         .weight(1.2f)

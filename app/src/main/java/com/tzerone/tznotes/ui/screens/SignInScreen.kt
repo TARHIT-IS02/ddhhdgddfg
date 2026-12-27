@@ -251,7 +251,7 @@ private fun GoogleSignInButton(
         label = "googleSignInBtnScale"
     )
 
-    val containerColor = if (TzColors.isLight) Color.White else TzColors.BgElevated
+    val containerColor = if (TzColors.isLight) TzColors.Card else TzColors.BgElevated
     val borderColor = if (pressed) TzColors.AccentStrong else TzColors.CardBorder
 
     Row(

@@ -207,9 +207,9 @@ fun TzSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val uncheckedTrack = if (TzColors.isLight) Color(0xFFD0D4E0) else Color(0xFF2B2C36)
-    val uncheckedBorder = if (TzColors.isLight) Color(0xFFB8BECE) else Color(0xFF3A3B46)
-    val uncheckedThumb = if (TzColors.isLight) Color(0xFFFAFBFD) else Color(0xFFD6D7DE)
+    val uncheckedTrack = if (TzColors.isLight) Color(0xFFD5D0C5) else Color(0xFF2B2C36)
+    val uncheckedBorder = if (TzColors.isLight) Color(0xFFBDB7AA) else Color(0xFF3A3B46)
+    val uncheckedThumb = if (TzColors.isLight) Color(0xFFF6F4EF) else Color(0xFFD6D7DE)
 
     val trackBg by animateColorAsState(
         targetValue = if (checked) TzColors.Accent else uncheckedTrack,

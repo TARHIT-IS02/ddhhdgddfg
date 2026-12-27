@@ -344,6 +344,7 @@ fun TzNotesAppRoot(
                 onUpdateSetting = { viewModel.updateSetting(it) },
                 onOpenCredits = { viewModel.openCredits() },
                 onRequestReset = { viewModel.requestResetSettings() },
+                onShowToast = { viewModel.showToast(it) },
                 onDismiss = { viewModel.closeSettings() }
             )
 
